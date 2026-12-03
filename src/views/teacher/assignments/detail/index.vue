@@ -16,6 +16,7 @@
     <!-- 详情Tab -->
     <assignment-detail-tabs
       :submission-stats="assignmentDetail?.submissionStats"
+      @tab-change="handleTabChange"
     >
       <!-- 搜索表单 -->
       <template #search>
@@ -127,6 +128,7 @@ const loading = ref(true);
 const analyticsLoading = ref(false);
 const assignmentDetail = ref<AssignmentDetail | null>(null);
 const assignmentAnalytics = ref<AssignmentAnalytics | null>(null);
+const analyticsLoaded = ref(false);
 const submissionList = ref<any[]>([]);
 
 // 分页数据
@@ -209,15 +211,24 @@ const loadSubmissionData = async (searchParams?: any) => {
   }
 };
 
-const loadAssignmentAnalytics = async () => {
+const loadAssignmentAnalytics = async (force = false) => {
+  if (!assignmentId.value || (analyticsLoaded.value && !force)) return;
+
   analyticsLoading.value = true;
   try {
     assignmentAnalytics.value = await getAssignmentAnalytics(assignmentId.value);
+    analyticsLoaded.value = true;
   } catch (error) {
     console.error("加载学情分析失败", error);
     ElMessage.error("加载学情分析失败");
   } finally {
     analyticsLoading.value = false;
+  }
+};
+
+const handleTabChange = (tabName: string) => {
+  if (tabName === "analytics") {
+    loadAssignmentAnalytics();
   }
 };
 
@@ -252,7 +263,7 @@ const handleCurrentChange = (val: number) => {
 const handleRefresh = () => {
   // 重新加载作业详情（更新统计数据）
   loadAssignmentDetail();
-  loadAssignmentAnalytics();
+  loadAssignmentAnalytics(true);
   // 获取当前搜索条件
   const searchParams = searchFormRef.value?.searchForm || {};
   loadSubmissionData(searchParams);
@@ -328,7 +339,7 @@ const handleExport = () => {
 onMounted(async () => {
   if (assignmentId.value) {
     await loadAssignmentDetail();
-    await Promise.all([loadSubmissionData(), loadAssignmentAnalytics()]);
+    await Promise.all([loadSubmissionData()]);
   }
 });
 
@@ -342,7 +353,6 @@ defineOptions({
 .assignment-detail-page {
   background: #f8fafc;
   min-height: 100%;
-  width: 100%;
   width: 100%;
   overflow-x: hidden;
   box-sizing: border-box;

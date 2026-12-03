@@ -374,16 +374,27 @@ export class AssignmentsService {
         .lean(),
     ]);
 
-    const nonDraftSubmissions = submissions.filter((item) => !item.isDraft);
+    const activeMembershipKeys = new Set(
+      memberships.map((item) => `${item.classId}:${item.studentId}`),
+    );
+    const nonDraftSubmissions = submissions.filter(
+      (item) =>
+        !item.isDraft &&
+        activeMembershipKeys.has(`${item.classId}:${item.studentId}`),
+    );
+    // Keep one current submission per student in aggregate class samples.
+    const studentSubmissions = Array.from(
+      new Map(nonDraftSubmissions.map((item) => [item.studentId, item])).values(),
+    );
     const totalStudentIds = new Set(memberships.map((item) => item.studentId));
     const submittedStudentIds = new Set(
       nonDraftSubmissions.map((item) => item.studentId),
     );
-    const scoredSubmissions = nonDraftSubmissions.filter(
+    const scoredSubmissions = studentSubmissions.filter(
       (item) => this.getEffectiveScore(item) !== null,
     );
     const scores = scoredSubmissions.map(
-      (item) => this.getEffectiveScore(item) || 0,
+      (item) => this.getEffectiveScore(item) as number,
     );
     const averageScore = scores.length
       ? Math.round(
@@ -396,8 +407,11 @@ export class AssignmentsService {
         const classMembers = memberships.filter(
           (member) => member.classId === classItem.id,
         );
-        const classSubmissions = nonDraftSubmissions.filter(
+        const classSubmissions = studentSubmissions.filter(
           (submission) => submission.classId === classItem.id,
+        );
+        const classSubmittedStudentIds = new Set(
+          classSubmissions.map((submission) => submission.studentId),
         );
         const classScores = classSubmissions
           .map((submission) => this.getEffectiveScore(submission))
@@ -407,9 +421,9 @@ export class AssignmentsService {
           classId: classItem.id,
           className: classItem.name,
           totalStudents: classMembers.length,
-          submittedCount: classSubmissions.length,
+          submittedCount: classSubmittedStudentIds.size,
           submissionRate: this.toPercent(
-            classSubmissions.length,
+            classSubmittedStudentIds.size,
             classMembers.length,
           ),
           averageScore: classScores.length
@@ -423,8 +437,10 @@ export class AssignmentsService {
       },
     );
 
-    const wrongQuestionDistribution =
-      this.buildWrongQuestionDistribution(nonDraftSubmissions);
+    const wrongQuestionDistribution = this.buildWrongQuestionDistribution(
+      studentSubmissions,
+      assignment.onlineQuestions || [],
+    );
     const scoreBands = this.buildScoreBands(scores);
     const summary = this.buildAssignmentAnalyticsSummary({
       totalStudents: totalStudentIds.size,
@@ -713,31 +729,78 @@ export class AssignmentsService {
     );
   }
 
-  async getStudentAssignmentStatistics(currentUser: AuthenticatedUser) {
-    const response = await this.getStudentAssignments(currentUser, {
-      page: 1,
-      pageSize: 1000,
-    });
-    const items = response.data.items;
+  async getStudentAssignmentStatistics(
+    currentUser: AuthenticatedUser,
+    classId?: string,
+  ) {
+    if (currentUser.role !== 'student') {
+      throw new ForbiddenException(
+        'Only students can access student assignments',
+      );
+    }
 
-    return this.appService.envelope(
-      {
-        totalAssignments: items.length,
-        submittedCount: items.filter((item) => item.hasSubmitted).length,
-        todoCount: items.filter(
-          (item) =>
-            item.status === 'published' &&
-            !item.isExpired &&
-            !item.hasSubmitted,
-        ).length,
-        draftCount: items.filter((item) => item.hasDraft).length,
-        expiredCount: items.filter((item) => item.isExpired).length,
-        reviewedCount: items.filter(
-          (item) => item.submissionStatus === 'teacher_reviewed',
-        ).length,
-      },
-      'success',
+    const memberships = await this.membershipModel
+      .find({ studentId: currentUser.id, status: 'active' })
+      .lean();
+    const classIds = memberships
+      .map((item) => item.classId)
+      .filter((id) => !classId || id === classId);
+    const assignments = classIds.length
+      ? await this.assignmentModel
+          .find(this.buildStudentAssignmentFilter(classIds, classId ? { classId } : undefined))
+          .lean()
+      : [];
+    const submissions = assignments.length
+      ? await this.submissionModel
+          .find({
+            assignmentId: { $in: assignments.map((item) => item._id.toString()) },
+            studentId: currentUser.id,
+            ...(classId ? { classId } : {}),
+          })
+          .lean()
+      : [];
+    const submissionMap = new Map(
+      submissions.map((item) => [item.assignmentId, item]),
     );
+    const statistics = assignments.reduce(
+      (result, assignment) => {
+        const submission = submissionMap.get(assignment._id.toString());
+        const hasSubmitted = !!submission && !submission.isDraft;
+        const hasDraft = !!submission && submission.isDraft;
+        const isExpired = this.isExpired(assignment.endDate);
+
+        result.totalAssignments += 1;
+        if (hasSubmitted) result.submittedCount += 1;
+        if (
+          assignment.status === 'published' &&
+          !isExpired &&
+          !hasSubmitted
+        ) {
+          result.todoCount += 1;
+        }
+        if (hasDraft) result.draftCount += 1;
+        if (isExpired) result.expiredCount += 1;
+        if (
+          submission &&
+          ['ai_reviewed', 'teacher_reviewed'].includes(
+            this.normalizeSubmissionStatus(submission.status),
+          )
+        ) {
+          result.reviewedCount += 1;
+        }
+        return result;
+      },
+      {
+        totalAssignments: 0,
+        submittedCount: 0,
+        todoCount: 0,
+        draftCount: 0,
+        expiredCount: 0,
+        reviewedCount: 0,
+      },
+    );
+
+    return this.appService.envelope(statistics, 'success');
   }
 
   async getStudentAssignment(
@@ -1055,17 +1118,32 @@ export class AssignmentsService {
       };
     }
 
-    const [studentIds, submissions] = await Promise.all([
-      this.membershipModel.distinct('studentId', {
-        classId: { $in: classIds },
-        status: 'active',
-      }),
+    const [memberships, submissions] = await Promise.all([
+      this.membershipModel
+        .find({
+          classId: { $in: classIds },
+          status: 'active',
+        })
+        .lean(),
       this.submissionModel
-        .find({ assignmentId: this.readEntityId(item) })
+        .find({
+          assignmentId: this.readEntityId(item),
+          classId: { $in: classIds },
+        })
         .lean(),
     ]);
 
-    const nonDraftSubmissions = submissions.filter(
+    const activeMembershipKeys = new Set(
+      memberships.map((membership) => `${membership.classId}:${membership.studentId}`),
+    );
+    const eligibleSubmissions = submissions.filter(
+      (submission) =>
+        activeMembershipKeys.has(`${submission.classId}:${submission.studentId}`),
+    );
+    const currentSubmissions = Array.from(
+      new Map(eligibleSubmissions.map((submission) => [submission.studentId, submission])).values(),
+    );
+    const nonDraftSubmissions = currentSubmissions.filter(
       (submission) => !submission.isDraft,
     );
     const teacherReviewedSubmissions = nonDraftSubmissions.filter(
@@ -1075,7 +1153,8 @@ export class AssignmentsService {
       (submission) =>
         submission.status === 'ai_reviewed' ||
         submission.status === 'teacher_reviewed' ||
-        submission.aiScore !== null,
+        (typeof submission.aiScore === 'number' &&
+          Number.isFinite(submission.aiScore)),
     );
     const pendingTeacherReviewSubmissions = nonDraftSubmissions.filter(
       (submission) =>
@@ -1084,13 +1163,16 @@ export class AssignmentsService {
     const draftSubmissions = submissions.filter(
       (submission) => submission.isDraft,
     ).length;
+    const totalStudentIds = new Set(
+      memberships.map((membership) => membership.studentId),
+    );
 
     return {
-      total: studentIds.length,
+      total: totalStudentIds.size,
       submitted: nonDraftSubmissions.length,
       graded: aiProcessedSubmissions.length,
       pending: pendingTeacherReviewSubmissions.length,
-      totalStudents: studentIds.length,
+      totalStudents: totalStudentIds.size,
       totalSubmissions: nonDraftSubmissions.length,
       reviewedSubmissions: teacherReviewedSubmissions.length,
       pendingSubmissions: pendingTeacherReviewSubmissions.length,
@@ -1102,8 +1184,12 @@ export class AssignmentsService {
     teacherScore?: number | null;
     aiScore?: number | null;
   }) {
-    if (typeof item.teacherScore === 'number') return item.teacherScore;
-    if (typeof item.aiScore === 'number') return item.aiScore;
+    if (typeof item.teacherScore === 'number' && Number.isFinite(item.teacherScore)) {
+      return item.teacherScore;
+    }
+    if (typeof item.aiScore === 'number' && Number.isFinite(item.aiScore)) {
+      return item.aiScore;
+    }
     return null;
   }
 
@@ -1114,16 +1200,18 @@ export class AssignmentsService {
 
   private buildScoreBands(scores: number[]) {
     const bands = [
-      { label: '90-100', min: 90, max: 100, count: 0 },
-      { label: '80-89', min: 80, max: 89, count: 0 },
-      { label: '70-79', min: 70, max: 79, count: 0 },
-      { label: '60-69', min: 60, max: 69, count: 0 },
-      { label: '0-59', min: 0, max: 59, count: 0 },
+      { label: '90-100', min: 90, max: 101, count: 0 },
+      { label: '80-89', min: 80, max: 90, count: 0 },
+      { label: '70-79', min: 70, max: 80, count: 0 },
+      { label: '60-69', min: 60, max: 70, count: 0 },
+      { label: '0-59', min: 0, max: 60, count: 0 },
     ];
 
     scores.forEach((rawScore) => {
       const score = Math.max(0, Math.min(100, rawScore));
-      const band = bands.find((item) => score >= item.min && score <= item.max);
+      const band = bands.find(
+        (item) => score >= item.min && score < item.max,
+      );
       if (band) band.count += 1;
     });
 
@@ -1138,7 +1226,21 @@ export class AssignmentsService {
       objectiveResult?: Record<string, unknown> | null;
       aiReviewMetadata?: Record<string, unknown> | null;
     }>,
+    onlineQuestions: NonNullable<Assignment['onlineQuestions']>,
   ): AssignmentAnalyticsQuestion[] {
+    const questionDefinitions = new Map(
+      onlineQuestions.map((question, index) => [
+        question.id,
+        {
+          questionNumber: index + 1,
+          type: question.type,
+          stem: question.stem,
+          maxScore: question.score || 1,
+        },
+      ]),
+    );
+    if (!questionDefinitions.size) return [];
+
     const questionMap = new Map<
       string,
       AssignmentAnalyticsQuestion & {
@@ -1147,17 +1249,23 @@ export class AssignmentsService {
     >();
 
     submissions.forEach((submission) => {
+      const countedQuestionIds = new Set<string>();
       const details = this.readObjectiveDetails(submission);
       details.forEach((detail) => {
         const questionId = String(detail.questionId || '');
-        if (!questionId) return;
+        const definition = questionDefinitions.get(questionId);
+        if (
+          !definition ||
+          countedQuestionIds.has(questionId) ||
+          typeof detail.isCorrect !== 'boolean'
+        ) {
+          return;
+        }
+        countedQuestionIds.add(questionId);
 
         const existing = questionMap.get(questionId) || {
           questionId,
-          questionNumber: Number(detail.questionNumber || 0),
-          type: String(detail.type || ''),
-          stem: String(detail.stem || ''),
-          maxScore: Number(detail.maxScore || 0),
+          ...definition,
           totalAnswered: 0,
           correctCount: 0,
           wrongCount: 0,

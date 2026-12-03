@@ -1,6 +1,11 @@
 <template>
   <div class="assignment-detail-tabs">
-    <el-tabs v-model="activeTab" type="border-card" class="detail-tabs">
+    <el-tabs
+      v-model="activeTab"
+      type="border-card"
+      class="detail-tabs"
+      @tab-change="emit('tab-change', activeTab)"
+    >
       <el-tab-pane name="submissions" class="tab-pane">
         <template #label>
           <div class="tab-label">
@@ -75,6 +80,9 @@ interface Props {
 }
 
 defineProps<Props>();
+const emit = defineEmits<{
+  "tab-change": [name: string];
+}>();
 
 // 当前激活的Tab
 const activeTab = ref("submissions");

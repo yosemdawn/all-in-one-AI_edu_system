@@ -120,8 +120,12 @@ export class AssignmentsController {
   @Get('student/assignments/statistics')
   getStudentAssignmentStatistics(
     @CurrentUser() currentUser: AuthenticatedUser,
+    @Query('classId') classId?: string,
   ) {
-    return this.assignmentsService.getStudentAssignmentStatistics(currentUser);
+    return this.assignmentsService.getStudentAssignmentStatistics(
+      currentUser,
+      classId,
+    );
   }
 
   @Roles('student')

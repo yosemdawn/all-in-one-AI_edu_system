@@ -7,7 +7,8 @@
             <el-icon><DataAnalysis /></el-icon>
           </div>
           <div>
-            <h3>AI 学情总结</h3>
+            <h3>作业学情总结</h3>
+            <p>根据当前提交与有效成绩规则生成，不代表 AI 生成的教学诊断</p>
             <p>{{ analytics.summary.completionSummary }}</p>
             <p>{{ analytics.summary.scoreSummary }}</p>
           </div>

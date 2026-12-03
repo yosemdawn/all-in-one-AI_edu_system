@@ -141,6 +141,15 @@ export interface AssignmentAnalytics {
   generatedAt: string;
 }
 
+export interface StudentAssignmentStatistics {
+  totalAssignments: number;
+  submittedCount: number;
+  todoCount: number;
+  draftCount: number;
+  expiredCount: number;
+  reviewedCount: number;
+}
+
 // 查询参数
 export interface AssignmentQueryParams {
   page?: number;
@@ -329,7 +338,9 @@ export function getMyAssignments(params?: any): Promise<any> {
 /**
  * 获取我的作业统计（学生端）
  */
-export function getMyAssignmentStatistics(classId?: string): Promise<any> {
+export function getMyAssignmentStatistics(
+  classId?: string,
+): Promise<StudentAssignmentStatistics> {
   return request({
     url: "/student/assignments/statistics",
     method: "get",
