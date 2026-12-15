@@ -1,242 +1,149 @@
-# All-in-one AI 教师减负与作业批改系统
+<div align="center">
+  <img src="public/README/brand-mark.jpg" alt="AI 作业批改系统图标" width="112" />
+  <h1>All-in-one AI 教学助手</h1>
+  <p><strong>把班级、作业、AI 批阅和教师复核，连成一条教学工作流。</strong></p>
+  <p>面向 K12 教师与学生的作业管理和批改平台</p>
+  <p>
+    <a href="https://yosem.shop">在线体验</a> ·
+    <a href="https://github.com/yosemdawn/all-in-one-AI_edu_system">源代码</a>
+  </p>
+  <p>
+    <img src="https://img.shields.io/github/stars/yosemdawn/all-in-one-AI_edu_system?style=flat-square&color=4f46e5" alt="GitHub stars" />
+    <img src="https://img.shields.io/github/forks/yosemdawn/all-in-one-AI_edu_system?style=flat-square&color=0891b2" alt="GitHub forks" />
+    <img src="https://img.shields.io/github/license/yosemdawn/all-in-one-AI_edu_system?style=flat-square" alt="License" />
+    <img src="https://img.shields.io/badge/Vue-3-42b883?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3" />
+    <img src="https://img.shields.io/badge/NestJS-11-ea2845?style=flat-square&logo=nestjs&logoColor=white" alt="NestJS 11" />
+  </p>
+</div>
 
-> 前端开源基础来源：[yinuoguan/nengdou-ai-review-helper-web](https://github.com/yinuoguan/nengdou-ai-review-helper-web)。本项目结合一线教师实际教学流程进行了删改、重构与功能扩展。
+---
 
-一套面向中小学教学场景的 AI 作业批改与教学管理系统。项目围绕“班级管理、作业发布、学生提交、AI 批改、教师复核、学生查看结果”建立教学闭环，并集成教师工具箱，支持客观题答题卡批分、批量作文图片检查和线下作业结果同步。
+## 这套系统解决什么问题
 
-系统目标不是让 AI 替代教师，而是把重复、机械、耗时的批改与统计工作交给系统处理，把最终判断、评价和教学反馈权保留给教师。
+教师可以创建班级、发布作业并设置批改要求。学生加入班级后在线完成和提交作业。AI 生成批改建议，教师复核后再向学生反馈。
 
-> 线上体验地址：<https://yosem.shop> (2026.12.13已续费 换域名了)
-  具体如何部署到本地进行开发：大家直接把这个仓库链接丢给任意一个agent让他帮你部署就行！
+AI 负责处理重复工作，教师保留最终评分和教学判断。系统也提供答题卡、作文图片和混合题型的批量处理工具，适合线上作业与线下作业并行的课堂流程。
 
-> 教师测试账号：`teacher1`，密码：`123456`  
-> 学生测试账号：`student1`，密码：`123456`  
-  APIKEY需自己申请
+> 教师与学生都可以从登录页自行注册。README 不再提供共享测试账号或默认密码。
 
-## 项目亮点
+## 实际界面
 
-- 支持管理员、教师、学生三类角色，按角色展示不同工作台和功能入口。
-- 支持班级创建、学生管理、作业发布、学生在线提交、AI 自动批改、教师人工复核。
-- 支持教师自定义 AI 批改规则，让 AI 按教师给定标准输出分数、评语和亮点。
-- 支持国产豆包大模型配置，可由教师配置自己的 API Key 和模型。
-- 支持教师工具箱：客观题答题卡识别批分、批量作文图片检查、工具批改记录、CSV 导出。
-- 支持将线下图片批改结果同步回系统作业提交记录，打通线上线下批改数据。
-- 支持 Docker / Docker Compose 部署(建议docker部署)，方便本地或服务器快速启动。
-- 已优化移动端体验，方便教师和学生在不同设备上使用。
+以下是线上系统的登录与注册页面截图。教师、学生工作台需登录后使用；出于隐私考虑，这里不展示真实班级或学生数据。
 
-## 更新日志
-2026.12.15 
-1.教师工具箱新增功能：自定义答题卡批改，可以同时批改客观题和主观题，题目分值和要求通过LLM自然语言识别
-2.AI配置项 新增自定义中转站，可以自由使用模型，内置deepseek,doubao,glm,kimi (需配置key)
-3.优化了一下 学生作业完成情况的总结体验，可总结总体完成情况，优点和集中的错题，3个作业起可以总结。
+<table>
+  <tr>
+    <td width="50%" align="center"><strong>登录</strong></td>
+    <td width="50%" align="center"><strong>教师 / 学生自助注册</strong></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="public/README/login.jpg" alt="系统登录页面" width="100%" /></td>
+    <td width="50%"><img src="public/README/register.jpg" alt="选择学生或教师身份的注册页面" width="100%" /></td>
+  </tr>
+</table>
 
+## 从发布到反馈
 
-## 功能截图
+```mermaid
+flowchart LR
+    T[教师创建班级与作业] --> R[设置批改要求与参考答案]
+    R --> P[发布作业]
+    P --> S[学生加入班级并提交]
+    S --> A[AI 生成批改建议]
+    A --> H[教师查看并复核]
+    H --> F[学生查看反馈]
+    T --> O[教师工具箱：答题卡 / 作文 / 混合题型]
+    O --> H
+```
 
-这里预留项目截图和动图位置。
+## 按角色查看功能
 
-### 1. 系统首页与统一登录
+| 角色 | 可用功能 |
+| --- | --- |
+| **教师** | 创建和管理班级；用班级码组织学生；创建、发布和管理作业；设置 AI 批改规则；查看提交情况；复核 AI 结果并给出最终评分与评语。 |
+| **学生** | 自助注册；通过班级码加入班级；查看作业；完成线上单选题与填空题；提交作业并查看批改反馈。 |
+| **管理员** | 查看系统概览；管理用户、角色和菜单权限；配置模型服务并测试连接。 |
 
-> 截图占位：展示系统首页、统一登录页、角色登录入口。
+### 教师工具箱
 
-<!--
-![系统首页](public/README/首頁介绍.png)
-![统一登录页](public/README/统一登录页.png)
--->
+- **客观题答题卡批分：** 上传答题卡图片，录入或解析标准答案与分值，查看识别和评分结果，并导出 CSV。符合条件的任务可同步到关联作业。
+- **批量作文检查：** 上传作文图片，按作文要求查看识别文本、评分、优点、问题与修改建议；可导出结果，也可同步到关联作业。
+- **混合题型批改：** 在同一答题卡任务中处理客观题和主观题，题目分值与批改要求可由自然语言解析；任务支持进度查看与结果导出。
+- **线上客观题：** 作业支持单选题和填空题，系统按设置的答案自动判分。
 
-### 2. 管理员端
+### AI 服务配置
 
-> 截图占位：展示管理员看板、用户管理、角色/菜单权限、AI 模型配置。
+系统内置豆包、DeepSeek、GLM、Kimi 等服务选项，也支持填写兼容 OpenAI Chat Completions 接口的服务地址。教师可配置自己的模型服务凭据和模型名称。凭据加密保存，接口不回显完整密钥。
 
-<!--
-![管理员看板](public/README/管理员看板.png)
-![管理员配置大模型和用户管理](public/README/管理员配置大模型和用户管理.png)
--->
+普通作业批改通过 Redis 队列处理。模型结果用于辅助判断；教师确认的最终评分优先显示。
 
-### 3. 教师端核心流程
+## 本地部署
 
-> 截图占位：展示教师教学中心、创建班级、批量添加学生、发布作业、配置 AI 规则、查看作业详情、人工复核。
+### Docker Compose
 
-<!--
-![教师教学中心](public/README/老师教学中心.png)
-![教师创建班级](public/README/教师端创建班级.png)
-![批量添加学生](public/README/教师端为班级批量添加学生.png)
-![教师发布作业](public/README/教师发布作业.png)
-![教师配置 AI 批改规则](public/README/教师配置ai批改规则.png)
-![教师查看作业详情](public/README/教师端查看作业详情.png)
-![教师人工批改复核](public/README/教师端批改作业人工打分.png)
--->
+仓库根目录的 Compose 配置会启动前端、NestJS 后端、MongoDB 和 Redis。首次部署需要 Docker Compose 与 Node.js 22+，并为应用配置 JWT 密钥、数据库凭据和允许访问的前端地址。
 
-### 4. 学生端学习流程
+```bash
+# 1. 生成生产环境配置文件
+node backend/scripts/init-production-env.cjs
 
-> 截图占位：展示学生激活账号、学习中心、班级与作业、提交作业、查看批改结果。
+# 2. 编辑 backend/.env.production
+#    设置 CORS_ORIGINS；本机访问可设为 http://localhost:8080
+#    按需填写模型服务相关配置
 
-<!--
-![学生激活账户](public/README/学生激活账户.png)
-![学生学习中心](public/README/学生端-学习中心.png)
-![学生班级和作业](public/README/学生端班级和作业.png)
-![学生提交作业](public/README/学生提交作业.png)
-![学生查看结果](public/README/学生查看结果.png)
--->
+# 3. 构建并启动
+docker compose --env-file backend/.env.production up -d --build
+```
 
-### 5. 动图演示
+启动后访问 `http://localhost:8080`。生产部署到域名时，将 `CORS_ORIGINS` 改为前端的实际 HTTPS 域名，并按需配置 Nginx 与 TLS。教师使用 AI 批改前，还需在系统的 AI 设置中配置可用服务凭据。
 
-> 动图占位：展示从学生提交到 AI 批改结果生成的完整流程。
+### 本地开发
 
+前端和后端分别使用 Vite 与 NestJS。后端开发还需准备 MongoDB；启用作业 AI 队列时需要 Redis。
 
-- 豆包大模型用于文本作业批改、多模态图片识别、作文检查和结构化结果生成。
+```bash
+# 前端与后端依赖
+npm ci
+cd backend && npm ci && cd ..
 
-## 主要功能
+# 准备并编辑后端环境变量
+cp backend/.env.example backend/.env
 
-### 管理员端
+# 同时启动前端和后端
+npm run dev:full
+```
 
-- 系统概览与基础统计
-- 用户管理、批量导入、重置密码
-- 角色管理与菜单权限配置
-- AI 模型配置与连接测试
-- 系统运行数据查看
-
-### 教师端
-
-- 教学中心数据概览
-- 班级创建与学生管理
-- 作业创建、编辑、发布、终止
-- AI 批改规则配置
-- 作业提交情况统计
-- AI 批改结果查看与人工复核
-- 教师工具箱：客观题批分、批量作文检查、工具批改记录
-
-### 学生端
-
-- 学习中心
-- 加入和查看班级
-- 查看教师发布的作业
-- 在线提交作业内容或附件
-- 查看 AI 反馈和教师最终评价
-
-
-AI 结果只作为辅助判断。教师人工批改结果优先级最高，系统不会用工具箱或 AI 结果覆盖教师已经确认的最终批改。
+前端默认地址为 `http://localhost:8080`，后端默认监听 `http://localhost:3000`。更多开发和生产部署细节见 [`backend/README.md`](backend/README.md) 与 [`backend/.env.example`](backend/.env.example)。
 
 ## 技术栈
 
-| 模块 | 技术 |
+| 层 | 技术 |
 | --- | --- |
-| 前端 | Vue 3、TypeScript、Vite、Element Plus、Pinia、Vue Router、ECharts、WangEditor |
-| 后端 | NestJS、TypeScript、MongoDB、Mongoose、JWT、Passport、Helmet、Throttler |
-| 队列 | Redis、BullMQ |
-| AI 能力 | 豆包大模型 / 多模态模型 API |
-| 部署 | Docker、Docker Compose、Nginx |
+| 前端 | Vue 3、TypeScript、Vite、Element Plus、Vuex、ECharts、WangEditor |
+| 后端 | NestJS 11、TypeScript、MongoDB、Mongoose、JWT、Passport |
+| 任务队列 | Redis、BullMQ |
+| AI | 豆包及兼容 OpenAI Chat Completions 的模型服务 |
+| 部署 | Docker Compose、Nginx |
 
-## 目录结构
+## 项目结构
 
 ```text
 .
-├── src/                         # 前端源码
-│   ├── api/                     # 前端接口封装
-│   ├── components/              # 通用组件
-│   ├── layouts/                 # 页面布局
-│   ├── router/                  # 路由与权限
-│   ├── store/                   # 状态管理
-│   └── views/                   # 管理员、教师、学生页面
-├── backend/                     # NestJS 后端
-│   ├── src/
-│   │   ├── auth/                # 登录认证
-│   │   ├── users/               # 用户管理
-│   │   ├── permissions/         # 角色与菜单权限
-│   │   ├── classes/             # 班级管理
-│   │   ├── assignments/         # 作业管理
-│   │   ├── submissions/         # 提交与 AI 批改
-│   │   ├── teacher-tools/       # 教师工具箱
-│   │   └── admin/               # 管理端与 AI 模型配置
-│   └── test/                    # 后端测试
-├── public/README/               # README 截图与动图素材
-├── deploy/                      # 部署配置
-├── docker-compose.yml           # 生产/通用 Docker 编排
-├── docker-compose.dev.yml       # 开发环境 Docker 编排
+├── src/                    # Vue 前端：管理员、教师、学生页面
+├── backend/src/            # NestJS API、业务模块与队列任务
+├── backend/scripts/        # 环境初始化与运维脚本
+├── public/README/           # README 中使用的页面截图
+├── deploy/                 # Nginx、备份与部署配置
+├── docker-compose.yml      # Compose 部署入口
 └── README.MD
 ```
 
-## 本地开发环境要求
+## 开发与运维文档
 
-- Node.js 22+（后端建议）
-- MongoDB 7+
-- Redis 7+（AI 队列推荐配置）
-- LLM的key(批改需要)
-
-
-
-## 教师工具箱
-
-教师工具箱用于处理线下图片类批改任务。
-
-### 客观题批分
-
-适用于周测、单元测试、选择题、填空题等固定答案题型。
-
-流程：
-
-1. 填写任务名称并选择班级。
-2. 上传学生答题卡图片。
-3. 输入或解析标准答案。
-4. 输入或解析分值规则。
-5. 创建批分任务。
-6. 查看识别与评分结果。
-7. 导出 CSV 或同步到关联作业。
-
-### 批量作文检查
-
-适用于作文、短文写作、图片形式的作文批改。
-
-流程：
-
-1. 填写任务名称并选择班级。
-2. 输入作文要求或上传题目图片。
-3. 上传学生作文图片。
-4. 创建检查任务。
-5. 查看识别文本、分数、优点、问题和修改建议。
-6. 导出或同步结果。
-
-
-
-## 路线图
-
-已完成或基本完成：
-
-- 多角色登录与权限控制
-- 班级管理
-- 作业发布与提交
-- AI 批改规则配置
-- AI 自动批改与教师复核
-- 教师工具箱：客观题批分、作文图片检查
-- CSV 导出
-- Docker 容器化部署配置
-
-计划继续完善：
-
-- 预习任务发布 / 课前任务发布
-- 背诵打卡截图检查
-- 学情分析
-- 知识点遗漏分析
-- 线上客观题作答
-- 更细粒度的错因归类与个性化学习建议
-- 一个智能体：可以总结今日授课内容，给出相应习题，答疑。
-
-
-
-## 说明
-
-本项目仍在快速迭代中，README 中的截图位置已经预留。后续建议补充：
-
-- 首页和登录页截图
-- 管理员端截图
-- 教师端核心流程截图
-- 学生端提交与查看结果截图
-- 教师工具箱动图
-- 系统架构图
-
-如果你基于本项目做二次开发，建议优先阅读：
-
-- `backend/README.md`
+- [后端开发与接口说明](backend/README.md)
 - [项目维护说明](docs/maintenance-notes.md)
-- [部署、迁移和备份](docs/operational-hardening-2026-09-09.md)
-- [上传限制、依赖更新与验收记录](docs/upload-and-dependencies-2026-09-09.md)
+- [部署、迁移与备份](docs/operational-hardening-2026-09-09.md)
+- [上传限制与依赖验收记录](docs/upload-and-dependencies-2026-09-09.md)
+
+## 项目来源与许可
+
+前端基础来源于 [`yinuoguan/nengdou-ai-review-helper-web`](https://github.com/yinuoguan/nengdou-ai-review-helper-web)，本项目按教学场景进行了调整和扩展。项目以 [MIT License](LICENSE) 发布。
