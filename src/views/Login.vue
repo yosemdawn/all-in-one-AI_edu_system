@@ -147,11 +147,14 @@
             <el-form-item label-width="0px">
               <el-button
                 class="login-submit"
+                :class="{ 'login-submit--art': !isRegister && !loading }"
                 type="primary"
                 native-type="submit"
                 :loading="loading"
               >
-                {{ isRegister ? "注册" : "登录" }}
+                <span :class="{ 'login-submit__label--hidden': !isRegister && !loading }">
+                  {{ isRegister ? "注册" : "登录" }}
+                </span>
               </el-button>
             </el-form-item>
 
@@ -509,6 +512,34 @@ const submitForm = async () => {
   font-size: 1rem;
   font-weight: 600;
   transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.login-submit--art {
+  --el-button-bg-color: #06090f;
+  --el-button-hover-bg-color: #06090f;
+  --el-button-active-bg-color: #06090f;
+  background-image: url("@/assets/login-button.png");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  border: 0;
+}
+
+.login-submit--art:hover {
+  filter: brightness(1.12);
+}
+
+.login-submit--art:active {
+  filter: brightness(0.92);
+}
+
+.login-submit__label--hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .login-submit:focus-visible {
