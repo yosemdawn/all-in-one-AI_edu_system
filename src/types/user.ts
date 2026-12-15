@@ -81,8 +81,11 @@ export interface UserListResponse {
   limit: number;
 }
 
+export type TeacherAiProvider = "doubao" | "deepseek" | "glm" | "kimi" | "custom";
+
 export interface TeacherAiSettings {
-  provider: "doubao";
+  provider: TeacherAiProvider;
+  baseUrl?: string;
   configured: boolean;
   apiKeyPreview: string;
   model: string;

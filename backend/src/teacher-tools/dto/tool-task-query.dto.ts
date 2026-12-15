@@ -1,10 +1,11 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, Min } from 'class-validator';
+import type { ToolTaskType } from '../schemas/tool-task.schema';
 
 export class ToolTaskQueryDto {
   @IsOptional()
-  @IsIn(['objective_grading', 'essay_batch'])
-  type?: 'objective_grading' | 'essay_batch';
+  @IsIn(['objective_grading', 'essay_batch', 'mixed_grading'])
+  type?: ToolTaskType;
 
   @IsOptional()
   @IsIn([

@@ -2,227 +2,244 @@
   <div class="ai-settings-page">
     <PageHeader
       title="AI 配置"
-      subtitle="配置你自己的豆包 API Key 和批改模型，后续学生提交的 AI 批改会使用你的额度。"
+      description="选择批改服务。使用答题卡和作文图片时，请选择支持图片输入的模型。"
     />
-
     <div class="settings-panel">
       <div class="status-row">
-        <div>
-          <h2 class="panel-title">豆包 API Key</h2>
-          <p class="panel-subtitle">
-            Key 只会保存到你的教师账号中，页面不会回显完整内容；模型可随时切换。
-          </p>
-        </div>
-        <el-tag :type="settings.configured ? 'success' : 'warning'" size="large">
+        <h2 class="panel-title">教师批改模型</h2>
+        <el-tag :type="settings.configured ? 'success' : 'warning'">
           {{ settings.configured ? "已配置" : "未配置" }}
         </el-tag>
       </div>
 
-      <el-descriptions v-if="settings.configured" :column="1" border>
-        <el-descriptions-item label="当前 Key">
-          {{ settings.apiKeyPreview }}
-        </el-descriptions-item>
-        <el-descriptions-item label="更新时间">
-          {{ formatDate(settings.updatedAt) }}
-        </el-descriptions-item>
-        <el-descriptions-item label="当前模型">
-          {{ settings.model }}
-        </el-descriptions-item>
-      </el-descriptions>
-
-      <el-form
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        label-width="120px"
-        class="settings-form"
-      >
-        <el-form-item label="API Key" prop="apiKey">
-          <el-input
-            v-model="form.apiKey"
-            type="password"
-            show-password
-            clearable
-            :placeholder="settings.configured ? '不修改 Key 时可留空' : '请输入你的豆包 API Key'"
-          />
-        </el-form-item>
-        <el-form-item label="批改模型" prop="model">
-          <el-select v-model="form.model" class="model-select">
+      <el-form label-width="120px" class="settings-form">
+        <el-form-item label="服务商">
+          <el-select
+            v-model="form.provider"
+            class="model-select"
+            @change="changeProvider"
+          >
             <el-option
-              v-for="item in modelOptions"
+              v-for="item in providers"
               :key="item.value"
               :label="item.label"
               :value="item.value"
             />
           </el-select>
         </el-form-item>
+        <el-form-item v-if="form.provider === 'custom'" label="Base URL">
+          <el-input
+            v-model.trim="form.baseUrl"
+            placeholder="https://example.com/v1"
+            @input="resetDiscovery"
+          />
+          <div>填写公网 HTTPS 地址，保留服务商要求的路径（例如 /v1）。系统自动拼接 /chat/completions。</div>
+        </el-form-item>
+        <el-form-item label="API Key">
+          <el-input
+            v-model.trim="form.apiKey"
+            type="password"
+            show-password
+            clearable
+            :placeholder="
+              canReuseKey
+                ? `已保存 ${settings.apiKeyPreview}，留空会使用原 Key`
+                : '请输入该服务的 API Key'
+            "
+            @input="resetDiscovery"
+          />
+        </el-form-item>
+        <el-form-item label="Model ID">
+          <el-input v-if="form.provider === 'custom'" v-model.trim="form.model" placeholder="填写中转站提供的完整模型 ID" />
+          <el-select
+            v-else
+            v-model="form.model"
+            filterable
+            allow-create
+            default-first-option
+            class="model-select"
+            placeholder="选择模型或输入模型 ID"
+          >
+            <el-option
+              v-for="id in modelIds"
+              :key="id"
+              :label="id"
+              :value="id"
+            />
+          </el-select>
+          <el-select v-if="form.provider === 'custom' && modelIds.length" v-model="form.model" filterable placeholder="选择已获取的模型">
+            <el-option v-for="id in modelIds" :key="id" :label="id" :value="id" />
+          </el-select>
+          <el-button :loading="discovering" @click="discoverModels"
+            >获取模型</el-button
+          >
+          <div v-if="discoveryMessage">{{ discoveryMessage }}</div>
+        </el-form-item>
         <el-form-item>
           <div class="actions">
-            <el-button
-              type="primary"
-              :icon="Check"
-              :loading="saving"
-              @click="saveSettings"
+            <el-button type="primary" :loading="saving" @click="saveSettings"
+              >保存配置</el-button
             >
-              保存配置
-            </el-button>
             <el-button
-              :icon="Delete"
-              :disabled="!settings.configured"
+              :disabled="!canReuseKey"
               :loading="clearing"
               @click="clearSettings"
+              >清除当前 Key</el-button
             >
-              清除配置
-            </el-button>
           </div>
         </el-form-item>
       </el-form>
-
-      <el-alert
-        show-icon
-        type="info"
-        :closable="false"
-        title="未配置时，学生提交后 AI 批改会失败并提示教师未配置 API Key。"
-      />
-
-      <div class="guide-box">
-        <h3 class="guide-title">申请 API Key</h3>
-        <ol class="guide-list">
-          <li>登录火山引擎并开通火山方舟。</li>
-          <li>进入“API Key 管理”，创建并复制新的 API Key。</li>
-          <li>回到本页粘贴 Key，选择批改模型后保存。</li>
-        </ol>
-        <el-link
-          type="primary"
-          :href="apiKeyGuideUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          查看火山方舟 API Key 官方教程
-        </el-link>
-      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from "element-plus";
-import { Check, Delete } from "@element-plus/icons-vue";
+import { computed, onMounted, reactive, ref } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
 import PageHeader from "@/components/PageHeader.vue";
-import {
-  DEFAULT_DOUBAO_MODEL,
-  DOUBAO_API_KEY_GUIDE_URL,
-  DOUBAO_MODEL_OPTIONS,
-} from "@/config/ai-config";
+import { DEFAULT_DOUBAO_MODEL, DOUBAO_MODEL_OPTIONS } from "@/config/ai-config";
 import {
   clearTeacherAiSettings,
   getTeacherAiSettings,
+  listTeacherAiModels,
   updateTeacherAiSettings,
 } from "@/api/user";
-import type { TeacherAiSettings } from "@/types/user";
+import type { TeacherAiProvider, TeacherAiSettings } from "@/types/user";
 
-const formRef = ref<FormInstance>();
-const saving = ref(false);
-const clearing = ref(false);
+const providers: Array<{ value: TeacherAiProvider; label: string }> = [
+  { value: "doubao", label: "豆包" },
+  { value: "deepseek", label: "DeepSeek" },
+  { value: "glm", label: "GLM（智谱）" },
+  { value: "kimi", label: "Kimi（月之暗面）" },
+  { value: "custom", label: "自定义中转站（OpenAI 兼容）" },
+];
 const settings = reactive<TeacherAiSettings>({
   provider: "doubao",
   configured: false,
   apiKeyPreview: "",
   model: DEFAULT_DOUBAO_MODEL,
-  updatedAt: null,
 });
 const form = reactive({
-  apiKey: "",
+  provider: "doubao" as TeacherAiProvider,
   model: DEFAULT_DOUBAO_MODEL,
+  apiKey: "",
+  baseUrl: "",
 });
-const modelOptions = DOUBAO_MODEL_OPTIONS;
-const apiKeyGuideUrl = DOUBAO_API_KEY_GUIDE_URL;
-const rules: FormRules = {
-  apiKey: [
-    {
-      validator: (_rule, value, callback) => {
-        const nextValue = String(value || "").trim();
-        if (!settings.configured && !nextValue) {
-          callback(new Error("请输入 API Key"));
-          return;
-        }
-        if (nextValue && nextValue.length < 8) {
-          callback(new Error("API Key 长度不能少于 8 位"));
-          return;
-        }
-        callback();
-      },
-      trigger: "blur",
-    },
-  ],
-  model: [
-    { required: true, message: "请选择批改模型", trigger: "change" },
-  ],
-};
+const modelIds = ref(DOUBAO_MODEL_OPTIONS.map(({ value }) => String(value)));
+const discovering = ref(false);
+const saving = ref(false);
+const clearing = ref(false);
+const discoveryMessage = ref("");
+let discoveryAttempt = 0;
 
-const applySettings = (nextSettings: TeacherAiSettings) => {
-  settings.provider = nextSettings.provider;
-  settings.configured = nextSettings.configured;
-  settings.apiKeyPreview = nextSettings.apiKeyPreview || "";
-  settings.model = nextSettings.model || DEFAULT_DOUBAO_MODEL;
-  settings.updatedAt = nextSettings.updatedAt || null;
-  form.model = settings.model;
-};
+const canReuseKey = computed(
+  () =>
+    settings.configured &&
+    form.provider === settings.provider &&
+    (form.provider !== "custom" ||
+      form.baseUrl.trim().replace(/\/+$/, "") === settings.baseUrl)
+);
 
-const loadSettings = async () => {
-  applySettings(await getTeacherAiSettings());
-};
+function applySettings(next: TeacherAiSettings) {
+  Object.assign(settings, next, { baseUrl: next.baseUrl || "" });
+  Object.assign(form, {
+    provider: next.provider,
+    model: next.model,
+    baseUrl: next.baseUrl || "",
+    apiKey: "",
+  });
+  resetDiscovery();
+}
 
-const saveSettings = async () => {
-  if (!formRef.value) return;
-  await formRef.value.validate();
+function resetDiscovery() {
+  discoveryAttempt += 1;
+  discovering.value = false;
+  discoveryMessage.value = "";
+  modelIds.value =
+    form.provider === "doubao"
+      ? DOUBAO_MODEL_OPTIONS.map(({ value }) => value)
+      : [];
+}
 
+function changeProvider() {
+  form.apiKey = "";
+  form.baseUrl =
+    form.provider === settings.provider ? settings.baseUrl || "" : "";
+  form.model =
+    form.provider === settings.provider
+      ? settings.model
+      : form.provider === "doubao"
+      ? DEFAULT_DOUBAO_MODEL
+      : "";
+  resetDiscovery();
+}
+
+async function discoverModels() {
+  resetDiscovery();
+  if (
+    (!form.apiKey && !canReuseKey.value) ||
+    (form.provider === "custom" && !form.baseUrl)
+  )
+    return;
+  const attempt = discoveryAttempt;
+  discovering.value = true;
+  try {
+    const ids = await listTeacherAiModels({
+      provider: form.provider,
+      baseUrl: form.baseUrl || undefined,
+      apiKey: form.apiKey || undefined,
+    });
+    if (attempt !== discoveryAttempt) return;
+    modelIds.value = [...new Set([...ids, ...modelIds.value])];
+    if (!form.model && ids.length === 1) form.model = ids[0];
+  } catch {
+    if (attempt === discoveryAttempt) {
+      discoveryMessage.value =
+        "未获取到模型列表，请检查地址和 Key，或手动输入模型 ID。";
+    }
+  } finally {
+    if (attempt === discoveryAttempt) discovering.value = false;
+  }
+}
+
+async function saveSettings() {
+  if (!form.model.trim()) return ElMessage.warning("请输入模型 ID");
+  if (form.provider === "custom" && !form.baseUrl)
+    return ElMessage.warning("请输入 Base URL");
+  if (!form.apiKey && !canReuseKey.value) return ElMessage.warning("请输入该服务的 API Key");
   saving.value = true;
   try {
     applySettings(
       await updateTeacherAiSettings({
-        apiKey: form.apiKey.trim() || undefined,
-        model: form.model,
+        provider: form.provider,
+        model: form.model.trim(),
+        apiKey: form.apiKey || undefined,
+        baseUrl: form.baseUrl || undefined,
       })
     );
-    form.apiKey = "";
     ElMessage.success("AI 配置已保存");
   } finally {
     saving.value = false;
   }
-};
+}
 
-const clearSettings = async () => {
+async function clearSettings() {
   await ElMessageBox.confirm(
-    "清除后，新的学生提交将无法使用 AI 批改，直到你重新配置 API Key。",
+    "清除后需重新配置 API Key 才能使用当前模型。",
     "清除 AI Key",
-    {
-      type: "warning",
-      confirmButtonText: "清除",
-      cancelButtonText: "取消",
-    }
+    { type: "warning" }
   );
-
   clearing.value = true;
   try {
     applySettings(await clearTeacherAiSettings());
-    form.apiKey = "";
-    form.model = settings.model;
     ElMessage.success("AI Key 已清除");
   } finally {
     clearing.value = false;
   }
-};
+}
 
-const formatDate = (value?: string | null) => {
-  if (!value) return "-";
-  return new Date(value).toLocaleString();
-};
-
-onMounted(loadSettings);
+onMounted(async () => applySettings(await getTeacherAiSettings()));
 </script>
-
 <style scoped>
 .ai-settings-page {
   min-height: 100%;
@@ -254,11 +271,6 @@ onMounted(loadSettings);
   color: #111827;
 }
 
-.panel-subtitle {
-  margin: 0;
-  color: #6b7280;
-}
-
 .settings-form {
   margin-top: 24px;
 }
@@ -271,25 +283,6 @@ onMounted(loadSettings);
 
 .model-select {
   width: 100%;
-}
-
-.guide-box {
-  margin-top: 18px;
-  padding-top: 18px;
-  border-top: 1px solid #e5e7eb;
-}
-
-.guide-title {
-  margin: 0 0 8px;
-  font-size: 16px;
-  color: #111827;
-}
-
-.guide-list {
-  margin: 0 0 10px;
-  padding-left: 20px;
-  color: #4b5563;
-  line-height: 1.8;
 }
 
 @media (max-width: 640px) {

@@ -7,7 +7,8 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { readFile } from 'fs/promises';
 import { Model } from 'mongoose';
-import { resolveDoubaoModel } from '../common/doubao-models';
+import { requestAiEndpoint, resolveAiBaseUrl } from '../common/ai-providers';
+import { resolveDoubaoGradingModel } from '../common/doubao-models';
 import { AiModel, AiModelDocument } from '../admin/schemas/ai-model.schema';
 import { decryptAiApiKey } from '../users/ai-api-key.crypto';
 import { User, UserDocument } from '../users/schemas/user.schema';
@@ -204,24 +205,20 @@ export class DoubaoVisionService {
       const timeout = setTimeout(() => controller.abort(), options.timeoutMs);
 
       try {
-        const response = await fetch(`${config.baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${config.apiKey}`,
-          },
+        const response = await requestAiEndpoint(`${config.baseUrl}/chat/completions`, {
+          apiKey: config.apiKey,
+          custom: config.custom,
           body: JSON.stringify({
             model: config.model,
             messages,
-            temperature: 0.2,
-            max_completion_tokens: 8192,
+             ...config.parameters,
           }),
           signal: controller.signal,
         });
 
         if (!response.ok) {
           const body = await response.text();
-          lastError = `Doubao request failed: ${response.status} ${this.redact(body)}`;
+          lastError = `AI request failed: ${response.status} ${this.redact(body)}`;
 
           if (this.shouldRetryResponse(response.status) && attempt < maxAttempts) {
             await this.sleep(this.getRetryDelayMs(response, attempt));
@@ -240,7 +237,7 @@ export class DoubaoVisionService {
         const payload = (await response.json()) as Record<string, unknown>;
         const content = this.extractContent(payload);
         if (!content) {
-          throw new ServiceUnavailableException('Doubao response is empty');
+          throw new ServiceUnavailableException('AI response is empty');
         }
 
         return {
@@ -251,7 +248,7 @@ export class DoubaoVisionService {
         };
       } catch (error: unknown) {
         if (error instanceof Error && error.name === 'AbortError') {
-          lastError = 'Doubao request timed out';
+          lastError = 'AI request timed out';
           if (attempt < maxAttempts) {
             await this.sleep(this.getRetryDelayMs(undefined, attempt));
             continue;
@@ -264,66 +261,29 @@ export class DoubaoVisionService {
       }
     }
 
-    throw new ServiceUnavailableException(lastError || 'Doubao request failed');
+    throw new ServiceUnavailableException(lastError || 'AI request failed');
   }
 
-  private async resolveModelConfig(teacherId?: string) {
+  async resolveModelConfig(teacherId?: string) {
+    const teacher = teacherId ? await this.userModel.findById(teacherId).select('aiSettings').lean() : null;
+    const settings = teacher?.aiSettings;
+    const provider = settings?.gradingProvider || 'doubao';
+    const doubao = provider === 'doubao';
+    const apiKey = decryptAiApiKey(doubao ? settings?.doubaoApiKeyEncrypted : settings?.gradingApiKeyEncrypted);
+    if (!apiKey) throw new BadRequestException('请先在教师 AI 配置中保存 API Key');
+    if (!doubao) {
+      const baseUrl = resolveAiBaseUrl(provider, settings?.gradingBaseUrl);
+      if (!baseUrl || !settings?.gradingModel) throw new BadRequestException('请检查教师 AI 配置中的模型和地址');
+      return { apiKey, baseUrl, model: settings.gradingModel, custom: provider === 'custom', parameters: {} };
+    }
     const model = await this.aiModelModel.findOne({ code: 'doubao' }).lean();
-    const apiKey = await this.resolveTeacherApiKey(teacherId);
-
-    if (!apiKey) {
-      throw new ServiceUnavailableException(
-        'Teacher Doubao API key is not configured',
-      );
-    }
-
-    const rawBaseUrl =
-      model?.baseUrl ||
-      this.configService.get<string>('DOUBAO_BASE_URL') ||
+    const baseUrl = model?.baseUrl || this.configService.get<string>('DOUBAO_BASE_URL') ||
       'https://ark.cn-beijing.volces.com/api/v3';
-
     return {
-      apiKey,
-      baseUrl: rawBaseUrl.replace(/\/$/, ''),
-      model: resolveDoubaoModel(
-        await this.resolveTeacherModel(teacherId) ||
-          model?.modelName ||
-          this.configService.get<string>('DOUBAO_MODEL'),
-      ),
+      apiKey, baseUrl: baseUrl.replace(/\/+$/, ''), custom: false,
+      model: resolveDoubaoGradingModel(settings?.doubaoModel || model?.modelName || this.configService.get<string>('DOUBAO_MODEL')),
+      parameters: { temperature: 0.2, max_completion_tokens: 8192 },
     };
-  }
-
-  private async resolveTeacherApiKey(teacherId?: string) {
-    if (!teacherId) {
-      return '';
-    }
-
-    const teacher = await this.userModel
-      .findById(teacherId)
-      .select('aiSettings')
-      .lean();
-    const encrypted = teacher?.aiSettings?.doubaoApiKeyEncrypted;
-    if (!encrypted) {
-      return '';
-    }
-
-    try {
-      return decryptAiApiKey(encrypted);
-    } catch {
-      return '';
-    }
-  }
-
-  private async resolveTeacherModel(teacherId?: string) {
-    if (!teacherId) {
-      return '';
-    }
-
-    const teacher = await this.userModel
-      .findById(teacherId)
-      .select('aiSettings.doubaoModel')
-      .lean();
-    return teacher?.aiSettings?.doubaoModel || '';
   }
 
   private async toImageContent(image: VisionImage) {
@@ -366,7 +326,7 @@ export class DoubaoVisionService {
       }
     }
 
-    throw new ServiceUnavailableException('Doubao response JSON parse failed');
+    throw new ServiceUnavailableException('AI response JSON parse failed');
   }
 
   private readRecord(value: unknown, key: string) {

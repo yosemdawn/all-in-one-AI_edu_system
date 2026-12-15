@@ -31,6 +31,7 @@
         >
           <el-option label="客观题批分" value="objective_grading" />
           <el-option label="批量作文检查" value="essay_batch" />
+          <el-option label="综合答题卡批改" value="mixed_grading" />
         </el-select>
         <el-select
           v-model="query.status"
@@ -142,7 +143,36 @@
           >
         </div>
         <ToolTaskProgress :task="selectedTask" :error="progressError" />
-        <el-table :data="selectedTask.items" border>
+        <el-table
+          v-if="selectedTask.type === 'mixed_grading'"
+          :data="selectedTask.items"
+          border
+        >
+          <el-table-column
+            v-if="!selectedTask.config.compact"
+            prop="fileName"
+            label="答题卡"
+            min-width="150"
+          />
+          <el-table-column prop="studentName" label="姓名" width="110" />
+          <el-table-column
+            v-for="id in Object.keys(selectedTask.config.questions || {})"
+            :key="id"
+            :label="`第${id}题得分`"
+            min-width="110"
+          >
+            <template #default="{ row }">{{
+              row.details?.[id]?.score ?? "—"
+            }}</template>
+          </el-table-column>
+          <el-table-column
+            v-if="!selectedTask.config.compact"
+            prop="error"
+            label="待复核原因"
+            min-width="200"
+          />
+        </el-table>
+        <el-table v-else :data="selectedTask.items" border>
           <el-table-column prop="fileName" label="文件" min-width="180" />
           <el-table-column prop="studentName" label="姓名" width="110" />
           <el-table-column prop="studentNumber" label="学号" width="120" />
@@ -164,6 +194,23 @@
           />
           <el-table-column prop="error" label="错误" min-width="200" />
         </el-table>
+        <template v-if="selectedTask.type === 'mixed_grading'">
+          <ul v-if="selectedTask.config.compact && selectedTask.failureCount">
+            <li
+              v-for="(row, index) in selectedTask.items.filter(
+                (item) => item.error
+              )"
+              :key="index"
+            >
+              {{ row.fileName }} · {{ row.error }}
+            </li>
+          </ul>
+          <el-button
+            :disabled="!selectedTask.processedCount"
+            @click="downloadResult(selectedTask.id)"
+            >导出 CSV</el-button
+          >
+        </template>
       </template>
     </el-drawer>
   </div>
@@ -173,7 +220,7 @@
 import ToolTaskProgress from "./ToolTaskProgress.vue";
 import { createTaskPoller } from "./task-poller";
 import { onBeforeUnmount, onMounted, reactive, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessageBox } from "element-plus";
 import { DocumentChecked, EditPen, Refresh } from "@element-plus/icons-vue";
 import PageHeader from "@/components/PageHeader.vue";
@@ -189,6 +236,7 @@ import {
 import { progressPercent, taskStatusText, taskStatusType } from "./shared";
 
 const router = useRouter();
+const route = useRoute();
 const loading = ref(false);
 const tasks = ref<ToolTask[]>([]);
 const total = ref(0);
@@ -246,7 +294,18 @@ const poller = createTaskPoller({
       : "进度更新暂时中断，正在自动重连。";
   },
 });
-onMounted(loadTasks);
+onMounted(async () => {
+  loadTasks();
+  if (typeof route.query.task === "string") {
+    try {
+      selectedTask.value = await getToolTask(route.query.task);
+      detailVisible.value = true;
+      poller.start("task-list");
+    } catch {
+      progressError.value = "无法打开指定批次，可从下方批改记录查看。";
+    }
+  }
+});
 onBeforeUnmount(poller.stop);
 function loadTasks() {
   loading.value = true;
@@ -273,6 +332,7 @@ function downloadResult(id: string) {
 }
 
 function taskTypeText(type: string) {
+  if (type === "mixed_grading") return "综合答题卡批改";
   return type === "objective_grading" ? "客观题批分" : "批量作文检查";
 }
 

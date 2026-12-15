@@ -1,4 +1,9 @@
 export const DEFAULT_DOUBAO_MODEL = 'doubao-seed-2-0-lite-260428';
+export const DEFAULT_DOUBAO_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3';
+
+export function resolveDoubaoGradingModel(model?: string | null): string {
+  return model?.trim() || DEFAULT_DOUBAO_MODEL;
+}
 
 export const DOUBAO_MODEL_OPTIONS = [
   'doubao-seed-2-0-lite-260428',

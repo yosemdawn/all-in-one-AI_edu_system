@@ -2,7 +2,7 @@
   <div class="tool-page">
     <PageHeader
       title="客观题批分"
-      description="批量上传答题卡图片，由豆包多模态识别答案并自动批分。"
+      description="批量上传答题卡图片，由教师配置的视觉模型识别答案并自动批分。"
     >
       <template #actions>
         <el-button :icon="List" @click="router.push('/teacher/tools/tasks')"

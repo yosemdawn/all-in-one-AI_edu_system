@@ -21,7 +21,7 @@ import { User, UserDocument } from '../users/schemas/user.schema';
 import { decryptAiApiKey } from '../users/ai-api-key.crypto';
 import {
   DEFAULT_DOUBAO_MODEL,
-  resolveDoubaoModel,
+  resolveDoubaoGradingModel,
 } from '../common/doubao-models';
 
 @Processor(AI_REVIEW_QUEUE)
@@ -122,7 +122,7 @@ export class AiReviewProcessor extends WorkerHost {
           aiReviewContent: result.review,
           aiReviewedAt: reviewedAt,
           aiReviewMetadata: {
-            provider: 'doubao',
+            provider: teacherAiSettings.provider || 'doubao',
             modelUsed: result.model || teacherAiSettings.model,
             queueStatus: 'completed',
             usage: result.usage,
@@ -133,7 +133,7 @@ export class AiReviewProcessor extends WorkerHost {
           },
         },
       });
-      if (!updated.modifiedCount) return;
+      if (!updated.modifiedCount || (teacherAiSettings.provider && teacherAiSettings.provider !== 'doubao')) return;
       await this.aiModelModel.updateOne(
         { code: 'doubao' },
         {
@@ -178,8 +178,17 @@ export class AiReviewProcessor extends WorkerHost {
       .select('aiSettings')
       .lean();
 
-    const model = resolveDoubaoModel(teacher?.aiSettings?.doubaoModel);
+    const model = resolveDoubaoGradingModel(teacher?.aiSettings?.doubaoModel);
+    const settings = teacher?.aiSettings;
     try {
+      if (settings?.gradingProvider && settings.gradingProvider !== 'doubao') {
+        return {
+          provider: settings.gradingProvider,
+          apiKey: decryptAiApiKey(settings.gradingApiKeyEncrypted),
+          model: settings.gradingModel,
+          baseUrl: settings.gradingBaseUrl,
+        };
+      }
       return {
         apiKey: decryptAiApiKey(teacher?.aiSettings?.doubaoApiKeyEncrypted),
         model,
@@ -191,6 +200,7 @@ export class AiReviewProcessor extends WorkerHost {
       );
       return {
         apiKey: '',
+        provider: settings?.gradingProvider,
         model: model || DEFAULT_DOUBAO_MODEL,
       };
     }

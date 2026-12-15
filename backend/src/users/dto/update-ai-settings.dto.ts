@@ -1,14 +1,30 @@
-import { IsIn, IsOptional, IsString, MinLength } from 'class-validator';
-import { DOUBAO_MODEL_OPTIONS } from '../../common/doubao-models';
+import {
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+import { AI_PROVIDERS, type AiProvider } from '../../common/ai-providers';
 
 export class UpdateAiSettingsDto {
   @IsOptional()
   @IsString()
-  @MinLength(8)
+  @MinLength(1)
+  @MaxLength(4096)
   apiKey?: string;
 
   @IsOptional()
   @IsString()
-  @IsIn(DOUBAO_MODEL_OPTIONS)
+  @MaxLength(200)
   model?: string;
+
+  @IsOptional()
+  @IsIn(AI_PROVIDERS)
+  provider?: AiProvider;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  baseUrl?: string;
 }

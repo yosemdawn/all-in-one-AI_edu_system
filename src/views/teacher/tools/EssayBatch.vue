@@ -2,7 +2,7 @@
   <div class="tool-page">
     <PageHeader
       title="批量作文检查"
-      description="上传作文要求和学生作文图片，由豆包多模态直接识别并批改。"
+      description="上传作文要求和学生作文图片，由教师配置的视觉模型直接识别并批改。"
     >
       <template #actions>
         <el-button :icon="List" @click="router.push('/teacher/tools/tasks')"

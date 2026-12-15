@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DEFAULT_DOUBAO_MODEL } from '../common/doubao-models';
+import { DEFAULT_DOUBAO_BASE_URL, DEFAULT_DOUBAO_MODEL } from '../common/doubao-models';
 
 @Injectable()
 export class AiReviewConfigService {
@@ -45,7 +45,7 @@ export class AiReviewConfigService {
   get doubaoBaseUrl() {
     return (
       this.configService.get<string>('DOUBAO_BASE_URL') ||
-      'https://ark.cn-beijing.volces.com/api/v3'
+      DEFAULT_DOUBAO_BASE_URL
     );
   }
 

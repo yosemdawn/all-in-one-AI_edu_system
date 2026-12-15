@@ -48,6 +48,10 @@ import {
 } from './schemas/tool-task.schema';
 import { TeacherToolsQueueService } from './teacher-tools-queue.service';
 import type { ToolUploadedFile as UploadedFile } from './tool-upload.service';
+import { runMixedGrader } from './mixed-grading';
+import { decryptAiApiKey, encryptAiApiKey } from '../users/ai-api-key.crypto';
+
+type MixedDetails = Record<string, { score: number; answer: string; reason: string }>;
 
 type StoredFile = {
   originalName: string;
@@ -252,6 +256,50 @@ export class TeacherToolsService {
     return this.appService.envelope(this.toTaskPayload(task), 'queued');
   }
 
+  async savedMixedCredentials(user: AuthenticatedUser) {
+    const { apiKey, baseUrl, model } = await this.doubaoVisionService.resolveModelConfig(user.id);
+    return { provider: 'saved', key: apiKey, baseUrl, model };
+  }
+
+  async createMixedTask(currentUser: AuthenticatedUser, body: Record<string, unknown>, files: UploadedFile[]) {
+    this.assertTeacher(currentUser);
+    const saved = body.provider === 'saved' ? await this.savedMixedCredentials(currentUser) : undefined;
+    const key = saved?.key || this.readString(body.key);
+    const model = saved?.model || this.readString(body.model);
+    const provider = saved?.provider || this.readString(body.provider);
+    const questions = this.parseJsonField(body.questions, null);
+    if (!key || !model || !provider || !['豆包', 'DeepSeek', 'saved'].includes(provider)) {
+      throw new BadRequestException('请填写模型服务、模型名称和 API Key');
+    }
+    if (!questions || typeof questions !== 'object' || Array.isArray(questions) || !Object.keys(questions).length) {
+      throw new BadRequestException('请先确认逐题配置');
+    }
+    if (!files.length || files.some((file) => file.size > 10 * 1024 * 1024)) {
+      throw new BadRequestException('请选择答题卡，每张最多 10 MB');
+    }
+    const stored = await this.storeFiles(files, 'mixed-grading');
+    const task = await this.createTaskWithFiles(stored, {
+      type: 'mixed_grading',
+      teacherId: currentUser.id,
+      teacherName: currentUser.name,
+      title: this.readString(body.title)?.slice(0, 100) || '综合答题卡批改',
+      status: 'queued',
+      totalCount: stored.length,
+      mixedKeyEncrypted: encryptAiApiKey(key),
+      config: { files: stored, questions, provider, model, baseUrl: saved?.baseUrl, compact: this.readBoolean(body.compact) },
+    });
+    try {
+      await this.dispatchTask(task.id);
+    } catch {
+      await this.toolTaskModel.updateOne({ _id: task._id, status: 'queued' }, {
+        $set: { status: 'failed', completedAt: new Date(), resultSummary: { error: '提交队列失败，请重新提交批次' } },
+        $unset: { mixedKeyEncrypted: 1 },
+      });
+      throw new BadRequestException('提交队列失败，请重新提交批次');
+    }
+    return this.appService.envelope(this.toTaskPayload(task), 'queued');
+  }
+
   async listTasks(currentUser: AuthenticatedUser, query: ToolTaskQueryDto) {
     this.assertTeacher(currentUser);
     const filter: Record<string, unknown> = {};
@@ -300,6 +348,7 @@ export class TeacherToolsService {
     }
 
     task.status = 'cancelled';
+    task.mixedKeyEncrypted = undefined;
     task.completedAt = new Date();
     await task.save();
     return this.appService.envelope(this.toTaskPayload(task), 'cancelled');
@@ -332,6 +381,8 @@ export class TeacherToolsService {
     try {
       if (task.type === 'objective_grading') {
         await this.processObjectiveTask(task);
+      } else if (task.type === 'mixed_grading') {
+        await this.processMixedTask(task);
       } else {
         await this.processEssayTask(task);
       }
@@ -339,12 +390,50 @@ export class TeacherToolsService {
       if (await this.isTaskCancelled(task.id)) return;
       task.status = task.successCount > 0 ? 'partial_failed' : 'failed';
       task.completedAt = new Date();
+      task.mixedKeyEncrypted = undefined;
       task.resultSummary = {
         ...(task.resultSummary || {}),
         error: this.getErrorMessage(error),
       };
       await task.save();
     }
+  }
+
+  private async processMixedTask(task: ToolTaskDocument) {
+    const { files, questions, model, provider, baseUrl } = task.config;
+    const credentials = { key: decryptAiApiKey(task.mixedKeyEncrypted), model, provider, questions, baseUrl };
+    const cards = files as StoredFile[];
+    for (const [index, file] of cards.entries()) {
+      if (task.items.some((item) => item.filePath === file.path)) continue;
+      if (!(await this.setTaskProgress(task, 'recognizing', file, index + 1))) return;
+      const item: Record<string, unknown> = { filePath: file.path, fileName: file.originalName };
+      try {
+        const card = await runMixedGrader('recognize', {
+          ...credentials, path: file.path, mime: file.mimeType,
+        }) as { name: string; answers: Record<string, string | null> };
+        item.studentName = card.name || `姓名待核对（${file.originalName}）`;
+        if (!(await this.setTaskProgress(task, 'grading', file, index + 1))) return;
+        const result = await runMixedGrader('grade', { ...credentials, answers: card.answers }) as {
+          score: string; details: MixedDetails;
+        };
+        item.score = Number(result.score);
+        item.details = result.details;
+      } catch (error) {
+        item.error = this.getErrorMessage(error);
+      }
+      const updated = await this.toolTaskModel.updateOne({ _id: task._id, status: 'processing' }, {
+        $push: { items: item },
+        $inc: { processedCount: 1, successCount: item.error ? 0 : 1, failureCount: item.error ? 1 : 0 },
+      });
+      if (!updated.matchedCount) return;
+      task.items.push(item);
+      task.successCount += item.error ? 0 : 1;
+      task.failureCount += item.error ? 1 : 0;
+    }
+    await this.toolTaskModel.updateOne({ _id: task._id, status: 'processing' }, {
+      $set: { status: this.resolveFinalStatus(task), completedAt: new Date() },
+      $unset: { mixedKeyEncrypted: 1 },
+    });
   }
 
   private async processObjectiveTask(task: ToolTaskDocument) {
@@ -1249,6 +1338,21 @@ export class TeacherToolsService {
   }
 
   private buildCsv(task: ToolTaskDocument) {
+    if (task.type === 'mixed_grading') {
+      const ids = Object.keys(task.config.questions as Record<string, unknown>);
+      const compact = task.config.compact === true;
+      const headers = compact ? ['姓名', ...ids.map((id) => `第${id}题得分`)] :
+        ['姓名', '答题卡', '总分', '状态', ...ids.flatMap((id) => ['得分', '作答', '依据'].map((field) => `第${id}题${field}`))];
+      const rows = task.items.filter((item) => !compact || item.studentName).map((item) => {
+        const details = item.details as MixedDetails | undefined;
+        return compact ? [item.studentName, ...ids.map((id) => details?.[id]?.score)] :
+          [item.studentName, item.fileName, item.score, item.error || '已完成',
+            ...ids.flatMap((id) => [details?.[id]?.score, details?.[id]?.answer, details?.[id]?.reason])];
+      });
+      return '\uFEFF' + [headers, ...rows].map((row) => row.map((value) =>
+        this.escapeCsv(typeof value === 'string' && /^\s*[=+@-]/.test(value) ? "'" + value : value),
+      ).join(',')).join('\r\n');
+    }
     const headers =
       task.type === 'objective_grading'
         ? [

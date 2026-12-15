@@ -3,7 +3,7 @@ import { HydratedDocument } from 'mongoose';
 
 export type ToolTaskDocument = HydratedDocument<ToolTask>;
 
-export type ToolTaskType = 'objective_grading' | 'essay_batch';
+export type ToolTaskType = 'objective_grading' | 'essay_batch' | 'mixed_grading';
 export type ToolTaskStatus =
   | 'queued'
   | 'processing'
@@ -16,7 +16,7 @@ export type ToolTaskStatus =
 export class ToolTask {
   @Prop({
     required: true,
-    enum: ['objective_grading', 'essay_batch'],
+    enum: ['objective_grading', 'essay_batch', 'mixed_grading'],
     index: true,
   })
   type: ToolTaskType;
@@ -82,6 +82,9 @@ export class ToolTask {
 
   @Prop({ type: Object, default: {} })
   config: Record<string, unknown>;
+
+  @Prop()
+  mixedKeyEncrypted?: string;
 
   @Prop({ type: Array, default: [] })
   items: Array<Record<string, unknown>>;

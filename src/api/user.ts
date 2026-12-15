@@ -6,6 +6,7 @@ import type {
   CreateUserDto,
   UpdateUserDto,
   TeacherAiSettings,
+  TeacherAiProvider,
 } from "@/types/user";
 
 /**
@@ -129,6 +130,8 @@ export const getTeacherAiSettings = (): Promise<TeacherAiSettings> => {
 export const updateTeacherAiSettings = (data: {
   apiKey?: string;
   model?: string;
+  provider?: TeacherAiProvider;
+  baseUrl?: string;
 }): Promise<TeacherAiSettings> => {
   return request({
     url: "/users/ai-settings",
@@ -136,6 +139,17 @@ export const updateTeacherAiSettings = (data: {
     data,
   });
 };
+
+export const listTeacherAiModels = (data: {
+  provider: TeacherAiProvider;
+  apiKey?: string;
+  baseUrl?: string;
+}): Promise<string[]> => request({
+  url: "/users/ai-settings/models",
+  method: "post",
+  data,
+  silentError: true,
+});
 
 export const clearTeacherAiSettings = (): Promise<TeacherAiSettings> => {
   return request({

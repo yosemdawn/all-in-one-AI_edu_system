@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
+import { AI_PROVIDERS, type AiProvider } from '../../common/ai-providers';
 
 export type UserDocument = HydratedDocument<User>;
 
@@ -75,6 +76,12 @@ export class User {
       doubaoApiKeyPreview: { type: String, default: '' },
       doubaoApiKeyUpdatedAt: { type: Date, default: null },
       doubaoModel: { type: String, default: 'doubao-seed-2-0-lite-260428' },
+      gradingProvider: { type: String, enum: AI_PROVIDERS },
+      gradingBaseUrl: String,
+      gradingModel: String,
+      gradingApiKeyEncrypted: String,
+      gradingApiKeyPreview: String,
+      gradingApiKeyUpdatedAt: Date,
     },
     default: {},
   })
@@ -83,6 +90,12 @@ export class User {
     doubaoApiKeyPreview?: string;
     doubaoApiKeyUpdatedAt?: Date | null;
     doubaoModel?: string;
+    gradingProvider?: AiProvider;
+    gradingBaseUrl?: string;
+    gradingModel?: string;
+    gradingApiKeyEncrypted?: string;
+    gradingApiKeyPreview?: string;
+    gradingApiKeyUpdatedAt?: Date;
   };
 
   createdAt?: Date;

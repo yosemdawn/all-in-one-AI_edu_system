@@ -18,7 +18,7 @@ import {
   Submission,
   SubmissionDocument,
 } from '../submissions/schemas/submission.schema';
-import { resolveDoubaoModel } from '../common/doubao-models';
+import { DEFAULT_DOUBAO_BASE_URL, resolveDoubaoGradingModel } from '../common/doubao-models';
 import { AdminUpdateUserPasswordDto } from './dto/admin-update-user-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { ImportUserRowDto } from './dto/import-user-row.dto';
@@ -29,7 +29,8 @@ import { UpdateUserProfileDto } from './dto/update-user-profile.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserListQueryDto } from './dto/user-list-query.dto';
 import { User, UserDocument } from './schemas/user.schema';
-import { encryptAiApiKey, maskAiApiKey } from './ai-api-key.crypto';
+import { decryptAiApiKey, encryptAiApiKey, maskAiApiKey } from './ai-api-key.crypto';
+import { requestAiEndpoint, resolveAiBaseUrl } from '../common/ai-providers';
 
 type AllowedRole = 'superadmin' | 'teacher' | 'student';
 const ALLOWED_USER_SORT_FIELDS = new Set([
@@ -203,7 +204,29 @@ export class UsersService {
   ) {
     const user = await this.getCurrentUserDocument(currentUser);
     const apiKey = body.apiKey?.trim();
-    const model = resolveDoubaoModel(body.model);
+    const provider = body.provider || 'doubao';
+    if (provider !== 'doubao') {
+      const baseUrl = resolveAiBaseUrl(provider, body.baseUrl)!;
+      const model = body.model?.trim();
+      if (!model) throw new BadRequestException('请输入模型 ID');
+      if (!apiKey && !this.canReuseGradingKey(user, provider, baseUrl)) {
+        throw new BadRequestException('请输入该服务的 API Key');
+      }
+      user.aiSettings = {
+        ...user.aiSettings,
+        gradingProvider: provider,
+        gradingBaseUrl: baseUrl,
+        gradingModel: model,
+        ...(apiKey ? {
+          gradingApiKeyEncrypted: encryptAiApiKey(apiKey),
+          gradingApiKeyPreview: maskAiApiKey(apiKey),
+          gradingApiKeyUpdatedAt: new Date(),
+        } : {}),
+      };
+      await user.save();
+      return this.toAiSettingsPayload(user);
+    }
+    const model = resolveDoubaoGradingModel(body.model ?? user.aiSettings?.doubaoModel);
 
     if (!apiKey && !user.aiSettings?.doubaoApiKeyEncrypted) {
       throw new BadRequestException('API key is required');
@@ -213,6 +236,7 @@ export class UsersService {
     user.aiSettings = {
       ...(user.aiSettings || {}),
       doubaoModel: model,
+      gradingProvider: 'doubao',
     };
     if (apiKey) {
       user.aiSettings.doubaoApiKeyEncrypted = encryptAiApiKey(apiKey);
@@ -226,16 +250,54 @@ export class UsersService {
 
   async clearCurrentUserAiSettings(currentUser: AuthenticatedUser) {
     const user = await this.getCurrentUserDocument(currentUser);
+    if (user.aiSettings?.gradingProvider && user.aiSettings.gradingProvider !== 'doubao') {
+      user.aiSettings.gradingApiKeyEncrypted = undefined;
+      user.aiSettings.gradingApiKeyPreview = undefined;
+      user.aiSettings.gradingApiKeyUpdatedAt = undefined;
+      await user.save();
+      return this.toAiSettingsPayload(user);
+    }
     user.aiSettings = {
       ...(user.aiSettings || {}),
       doubaoApiKeyEncrypted: null,
       doubaoApiKeyPreview: '',
       doubaoApiKeyUpdatedAt: null,
-      doubaoModel: resolveDoubaoModel(user.aiSettings?.doubaoModel),
+      doubaoModel: resolveDoubaoGradingModel(user.aiSettings?.doubaoModel),
     };
     await user.save();
 
     return this.toAiSettingsPayload(user);
+  }
+
+  async listCurrentUserAiModels(currentUser: AuthenticatedUser, body: UpdateAiSettingsDto) {
+    const provider = body.provider || 'doubao';
+    const baseUrl = resolveAiBaseUrl(provider, body.baseUrl) ||
+      (process.env.DOUBAO_BASE_URL?.trim() || DEFAULT_DOUBAO_BASE_URL).replace(/\/+$/, '');
+    const user = await this.getCurrentUserDocument(currentUser);
+    const savedKey = provider === 'doubao' ? user.aiSettings?.doubaoApiKeyEncrypted
+      : this.canReuseGradingKey(user, provider, baseUrl) ? user.aiSettings?.gradingApiKeyEncrypted : undefined;
+    const apiKey = body.apiKey?.trim() || decryptAiApiKey(savedKey);
+    if (!apiKey) throw new BadRequestException('请输入该服务的 API Key');
+    try {
+      const response = await requestAiEndpoint(`${baseUrl}/models`, {
+        apiKey, signal: AbortSignal.timeout(8000), custom: provider === 'custom',
+      });
+      if (!response.ok) throw new Error('Model list request failed');
+      const result = await response.json() as { data?: Array<{ id?: unknown; domain?: string }> };
+      const models = Array.isArray(result?.data) ? result.data.flatMap((item) =>
+        typeof item?.id === 'string' && item.id.trim() && item.id.length <= 200 &&
+        (provider !== 'doubao' || !item.domain || ['LLM', 'VLM'].includes(item.domain)) ? [item.id] : [],
+      ) : [];
+      if (!models.length) throw new Error('Model list is empty');
+      return [...new Set(models)].sort();
+    } catch {
+      throw new BadRequestException('无法读取模型列表，请检查服务地址和 Key，或手动填写模型 ID');
+    }
+  }
+
+  private canReuseGradingKey(user: UserDocument, provider: string, baseUrl: string) {
+    return !!user.aiSettings?.gradingApiKeyEncrypted &&
+      user.aiSettings.gradingProvider === provider && user.aiSettings.gradingBaseUrl === baseUrl;
   }
 
   async createUser(body: CreateUserDto) {
@@ -518,12 +580,23 @@ export class UsersService {
   }
 
   private toAiSettingsPayload(user: UserDocument) {
+    const settings = user.aiSettings;
+    if (settings?.gradingProvider && settings.gradingProvider !== 'doubao') {
+      return {
+        provider: settings.gradingProvider,
+        baseUrl: settings.gradingBaseUrl || '',
+        configured: !!settings.gradingApiKeyEncrypted,
+        apiKeyPreview: settings.gradingApiKeyPreview || '',
+        updatedAt: settings.gradingApiKeyUpdatedAt || null,
+        model: settings.gradingModel || '',
+      };
+    }
     return {
       provider: 'doubao',
       configured: !!user.aiSettings?.doubaoApiKeyEncrypted,
       apiKeyPreview: user.aiSettings?.doubaoApiKeyPreview || '',
       updatedAt: user.aiSettings?.doubaoApiKeyUpdatedAt || null,
-      model: resolveDoubaoModel(user.aiSettings?.doubaoModel),
+      model: resolveDoubaoGradingModel(user.aiSettings?.doubaoModel),
     };
   }
 }

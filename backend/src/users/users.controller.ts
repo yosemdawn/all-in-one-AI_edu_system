@@ -98,6 +98,12 @@ export class UsersController {
   }
 
   @Roles('teacher')
+  @Post('ai-settings/models')
+  async listAiModels(@CurrentUser() user: AuthenticatedUser, @Body() body: UpdateAiSettingsDto) {
+    return this.appService.envelope(await this.usersService.listCurrentUserAiModels(user, body), 'models fetched');
+  }
+
+  @Roles('teacher')
   @Put('ai-settings')
   async updateAiSettings(
     @CurrentUser() currentUser: AuthenticatedUser,

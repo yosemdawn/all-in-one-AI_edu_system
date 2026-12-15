@@ -1,6 +1,6 @@
 import request, { downloadFile } from "@/utils/request";
 
-export type ToolTaskType = "objective_grading" | "essay_batch";
+export type ToolTaskType = "objective_grading" | "essay_batch" | "mixed_grading";
 export type ToolTaskStatus =
   | "queued"
   | "processing"

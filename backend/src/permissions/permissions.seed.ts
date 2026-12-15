@@ -222,6 +222,19 @@ export const SYSTEM_MENUS = [
     isSystem: true,
   },
   {
+    _id: 'm-tt-mixed',
+    name: 'TeacherMixedGrading',
+    code: 'teacher:tools:mixed',
+    path: '/teacher/tools/mixed',
+    component: 'teacher/tools/MixedGrading',
+    type: 'menu',
+    parentId: 'm-tt',
+    icon: 'DocumentChecked',
+    sort: 64,
+    meta: { title: '综合答题卡批改' },
+    isSystem: true,
+  },
+  {
     _id: 'm-tt-records',
     name: 'TeacherToolTasks',
     code: 'teacher:tools:records',
@@ -318,6 +331,7 @@ export const SYSTEM_ROLES = [
       'm-tt-objective',
       'm-tt-essay',
       'm-tt-records',
+      'm-tt-mixed',
     ],
   },
   {
@@ -350,6 +364,7 @@ export const SYSTEM_ROLES = [
       'm-tt-objective',
       'm-tt-essay',
       'm-tt-records',
+      'm-tt-mixed',
     ],
   },
   {
@@ -363,3 +378,4 @@ export const SYSTEM_ROLES = [
     menuIds: ['m-sd', 'm-sc', 'm-sa', 'm-sa-detail', 'm-ss'],
   },
 ];
+

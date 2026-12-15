@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { resolveDoubaoModel } from '../common/doubao-models';
+import { resolveDoubaoGradingModel } from '../common/doubao-models';
+import {
+  requestAiEndpoint,
+  resolveAiBaseUrl,
+  type AiProvider,
+} from '../common/ai-providers';
 import { AssignmentDocument } from '../assignments/schemas/assignment.schema';
 import { AiReviewConfigService } from './ai-review-config.service';
 import { SubmissionDocument } from './schemas/submission.schema';
@@ -18,6 +23,8 @@ type ReviewResult = {
 type ReviewOptions = {
   apiKey?: string;
   model?: string;
+  provider?: AiProvider;
+  baseUrl?: string;
 };
 
 @Injectable()
@@ -33,23 +40,26 @@ export class DoubaoAiReviewService {
     if (!apiKey) {
       return {
         success: false,
-        error: 'Teacher Doubao API key is not configured',
+        error: '教师尚未配置作业批改 API Key',
       };
     }
 
     const prompt = this.buildPrompt(submission, assignment);
-    const url = `${this.configService.doubaoBaseUrl}/chat/completions`;
-    const model = resolveDoubaoModel(
-      options.model || this.configService.doubaoModel,
-    );
+    const provider = options.provider || 'doubao';
+    const baseUrl =
+      resolveAiBaseUrl(provider, options.baseUrl) ||
+      this.configService.doubaoBaseUrl;
+    const url = `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
+    const model =
+      provider === 'doubao'
+        ? resolveDoubaoGradingModel(options.model || this.configService.doubaoModel)
+        : options.model?.trim();
+    if (!model) return { success: false, error: '教师尚未配置作业批改模型 ID' };
 
-    const response = await fetch(url, {
+    const response = await requestAiEndpoint(url, {
       signal: AbortSignal.timeout(this.configService.requestTimeoutMs),
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
+      apiKey,
+      custom: provider === 'custom',
       body: JSON.stringify({
         model,
         messages: [
@@ -63,15 +73,14 @@ export class DoubaoAiReviewService {
             content: prompt,
           },
         ],
-        temperature: 0.2,
+        ...(provider === 'doubao' ? { temperature: 0.2 } : {}),
       }),
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
       return {
         success: false,
-        error: `Doubao request failed: ${response.status} ${errorText}`,
+        error: `模型服务请求失败（HTTP ${response.status}）`,
       };
     }
 
