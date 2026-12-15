@@ -12,7 +12,7 @@
         </el-tag>
       </div>
 
-      <el-form label-width="120px" class="settings-form">
+      <el-form :disabled="loading || saving || clearing" label-width="120px" class="settings-form">
         <el-form-item label="服务商">
           <el-select
             v-model="form.provider"
@@ -50,30 +50,29 @@
           />
         </el-form-item>
         <el-form-item label="Model ID">
-          <el-input v-if="form.provider === 'custom'" v-model.trim="form.model" placeholder="填写中转站提供的完整模型 ID" />
-          <el-select
-            v-else
+          <el-input
             v-model="form.model"
-            filterable
-            allow-create
-            default-first-option
-            class="model-select"
-            placeholder="选择模型或输入模型 ID"
-          >
-            <el-option
-              v-for="id in modelIds"
-              :key="id"
-              :label="id"
-              :value="id"
-            />
-          </el-select>
-          <el-select v-if="form.provider === 'custom' && modelIds.length" v-model="form.model" filterable placeholder="选择已获取的模型">
-            <el-option v-for="id in modelIds" :key="id" :label="id" :value="id" />
-          </el-select>
-          <el-button :loading="discovering" @click="discoverModels"
-            >获取模型</el-button
-          >
-          <div v-if="discoveryMessage">{{ discoveryMessage }}</div>
+            clearable
+            placeholder="直接输入完整模型 ID，或从下方选择"
+          />
+          <div class="model-actions">
+            <el-select
+              v-model="form.model"
+              filterable
+              :loading="discovering"
+              placeholder="选择可用模型"
+              no-data-text="暂无列表，可直接输入模型 ID"
+              @visible-change="onModelListOpen"
+            >
+              <el-option v-for="id in modelIds" :key="id" :label="id" :value="id" />
+            </el-select>
+            <el-button :loading="discovering" @click="discoverModels">
+              刷新模型
+            </el-button>
+          </div>
+          <div v-if="discoveryMessage" role="status">{{ discoveryMessage }}</div>
+          <div v-else-if="canReuseKey">只切换模型时，API Key 可留空。修改后请保存配置。</div>
+          <div v-else>切换服务商或中转地址后，请填写对应的 API Key。</div>
         </el-form-item>
         <el-form-item>
           <div class="actions">
@@ -127,6 +126,7 @@ const form = reactive({
 });
 const modelIds = ref(DOUBAO_MODEL_OPTIONS.map(({ value }) => String(value)));
 const discovering = ref(false);
+const loading = ref(true);
 const saving = ref(false);
 const clearing = ref(false);
 const discoveryMessage = ref("");
@@ -140,7 +140,8 @@ const canReuseKey = computed(
       form.baseUrl.trim().replace(/\/+$/, "") === settings.baseUrl)
 );
 
-function applySettings(next: TeacherAiSettings) {
+function applySettings(next: TeacherAiSettings, keepModels = false) {
+  const previousIds = modelIds.value;
   Object.assign(settings, next, { baseUrl: next.baseUrl || "" });
   Object.assign(form, {
     provider: next.provider,
@@ -149,6 +150,7 @@ function applySettings(next: TeacherAiSettings) {
     apiKey: "",
   });
   resetDiscovery();
+  if (keepModels) modelIds.value = previousIds;
 }
 
 function resetDiscovery() {
@@ -174,14 +176,21 @@ function changeProvider() {
   resetDiscovery();
 }
 
+function onModelListOpen(open: boolean) {
+  if (open && !modelIds.value.length && !discovering.value) void discoverModels();
+}
+
 async function discoverModels() {
-  resetDiscovery();
-  if (
-    (!form.apiKey && !canReuseKey.value) ||
-    (form.provider === "custom" && !form.baseUrl)
-  )
+  if (form.provider === "custom" && !form.baseUrl) {
+    discoveryMessage.value = "请先填写中转站 Base URL。";
     return;
-  const attempt = discoveryAttempt;
+  }
+  if (!form.apiKey && !canReuseKey.value) {
+    discoveryMessage.value = "请先填写该服务的 API Key。";
+    return;
+  }
+  const attempt = ++discoveryAttempt;
+  discoveryMessage.value = "";
   discovering.value = true;
   try {
     const ids = await listTeacherAiModels({
@@ -190,8 +199,10 @@ async function discoverModels() {
       apiKey: form.apiKey || undefined,
     });
     if (attempt !== discoveryAttempt) return;
-    modelIds.value = [...new Set([...ids, ...modelIds.value])];
-    if (!form.model && ids.length === 1) form.model = ids[0];
+    modelIds.value = [...new Set(ids)];
+    discoveryMessage.value = ids.length
+      ? `已获取 ${modelIds.value.length} 个模型，也可以直接输入模型 ID。`
+      : "未返回可用模型，请直接输入模型 ID。";
   } catch {
     if (attempt === discoveryAttempt) {
       discoveryMessage.value =
@@ -215,7 +226,8 @@ async function saveSettings() {
         model: form.model.trim(),
         apiKey: form.apiKey || undefined,
         baseUrl: form.baseUrl || undefined,
-      })
+      }),
+      true
     );
     ElMessage.success("AI 配置已保存");
   } finally {
@@ -238,7 +250,13 @@ async function clearSettings() {
   }
 }
 
-onMounted(async () => applySettings(await getTeacherAiSettings()));
+onMounted(async () => {
+  try {
+    applySettings(await getTeacherAiSettings());
+  } finally {
+    loading.value = false;
+  }
+});
 </script>
 <style scoped>
 .ai-settings-page {
@@ -279,6 +297,18 @@ onMounted(async () => applySettings(await getTeacherAiSettings()));
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.model-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.model-actions .el-select {
+  flex: 1;
+  min-width: 0;
 }
 
 .model-select {
