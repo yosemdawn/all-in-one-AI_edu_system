@@ -146,7 +146,7 @@
             <!-- 提交按钮 -->
             <el-form-item label-width="0px">
               <el-button
-                class="w-full !flex justify-center items-center py-2 !rounded"
+                class="login-submit"
                 type="primary"
                 native-type="submit"
                 :loading="loading"
@@ -492,25 +492,34 @@ const submitForm = async () => {
   font-size: 0.95rem;
 }
 
-.el-button {
+.login-submit {
+  --el-button-bg-color: #183047;
+  --el-button-border-color: #183047;
+  --el-button-hover-bg-color: #244663;
+  --el-button-hover-border-color: #244663;
+  --el-button-active-bg-color: #112438;
+  --el-button-active-border-color: #112438;
+  --el-button-disabled-bg-color: #456078;
+  --el-button-disabled-border-color: #456078;
+  --el-button-outline-color: #244663;
+
   width: 100%;
-  height: 48px;
-  border-radius: 10px;
-  font-weight: 600;
+  min-height: 46px;
+  border-radius: 6px;
   font-size: 1rem;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border: none;
-  transition: all 0.3s ease;
-  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+  font-weight: 600;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 
-.el-button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+.login-submit:focus-visible {
+  outline: 2px solid var(--el-button-outline-color);
+  outline-offset: 3px;
 }
 
-.el-button:active {
-  transform: translateY(0);
+@media (prefers-reduced-motion: reduce) {
+  .login-submit {
+    transition: none;
+  }
 }
 
 /* 链接样式 */
