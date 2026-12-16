@@ -26,18 +26,61 @@ AI 负责处理重复工作，教师保留最终评分和教学判断。系统�
 
 > 教师与学生都可以从登录页自行注册。README 不再提供共享测试账号或默认密码。
 
-## 实际界面
+## 功能截图
 
+以下截图展示教师端的班级管理、作业流程、批改工具与 AI 服务配置。
 
 <table>
   <tr>
-    <td width="50%" align="center"><strong>登录</strong></td>
-    <td width="50%" align="center"><strong>教师 / 学生自助注册</strong></td>
+    <th width="50%" align="center">教师首页</th>
+    <th width="50%" align="center">创建班级</th>
   </tr>
   <tr>
-    <td width="50%"><img src="public/README/login.jpg" alt="系统登录页面" width="100%" /></td>
-    <td width="50%"><img src="public/README/register.jpg" alt="选择学生或教师身份的注册页面" width="100%" /></td>
+    <td width="50%"><img src="readme%20screenshot/%E6%95%99%E5%B8%88%E9%A6%96%E9%A1%B5%E5%9B%BE.png" alt="教师首页" width="100%" /></td>
+    <td width="50%"><img src="readme%20screenshot/%E5%88%9B%E5%BB%BA%E7%8F%AD%E7%BA%A7.png" alt="创建班级" width="100%" /></td>
   </tr>
+  <tr>
+    <th width="50%" align="center">学生管理</th>
+    <th width="50%" align="center">发布作业</th>
+  </tr>
+  <tr>
+    <td width="50%"><img src="readme%20screenshot/%E5%AD%A6%E7%94%9F%E7%AE%A1%E7%90%86.png" alt="学生管理" width="100%" /></td>
+    <td width="50%"><img src="readme%20screenshot/%E5%8F%91%E5%B8%83%E4%BD%9C%E4%B8%9A1.png" alt="发布作业" width="100%" /></td>
+  </tr>
+  <tr>
+    <th width="50%" align="center">作业管理</th>
+    <th width="50%" align="center">作业配置</th>
+  </tr>
+  <tr>
+    <td width="50%"><img src="readme%20screenshot/%E4%BD%9C%E4%B8%9A%E7%AE%A1%E7%90%861.png" alt="作业管理" width="100%" /></td>
+    <td width="50%"><img src="readme%20screenshot/%E4%BD%9C%E4%B8%9A%E9%85%8D%E7%BD%AE2.png" alt="作业配置" width="100%" /></td>
+  </tr>
+  <tr>
+    <th width="50%" align="center">作业发布</th>
+    <th width="50%" align="center">作业详情</th>
+  </tr>
+  <tr>
+    <td width="50%"><img src="readme%20screenshot/%E4%BD%9C%E4%B8%9A%E5%8F%91%E5%B8%833.png" alt="作业发布" width="100%" /></td>
+    <td width="50%"><img src="readme%20screenshot/%E4%BD%9C%E4%B8%9A%E8%AF%A6%E6%83%852.png" alt="作业详情" width="100%" /></td>
+  </tr>
+  <tr>
+    <th width="50%" align="center">作业学情分析</th>
+    <th width="50%" align="center">作业自动批改</th>
+  </tr>
+  <tr>
+    <td width="50%"><img src="readme%20screenshot/%E4%BD%9C%E4%B8%9A%E5%AD%A6%E6%83%85%E5%88%86%E6%9E%90.png" alt="作业学情分析" width="100%" /></td>
+    <td width="50%"><img src="readme%20screenshot/%E4%BD%9C%E4%B8%9A%E8%87%AA%E5%8A%A8%E6%89%B9.png" alt="作业自动批改" width="100%" /></td>
+  </tr>
+  <tr>
+    <th width="50%" align="center">客观题自动批改</th>
+    <th width="50%" align="center">混合题型自定义批改</th>
+  </tr>
+  <tr>
+    <td width="50%"><img src="readme%20screenshot/%E5%AE%A2%E8%A7%82%E9%A2%98%E8%87%AA%E5%8A%A8%E6%89%B9.png" alt="客观题自动批改" width="100%" /></td>
+    <td width="50%"><img src="readme%20screenshot/%E6%B7%B7%E5%90%88%E8%87%AA%E5%AE%9A%E4%B9%89%E6%89%B9%E6%94%B9.png" alt="混合题型自定义批改" width="100%" /></td>
+  </tr>
+  <tr><th colspan="2" align="center">AI 配置（支持中转）</th></tr>
+  <tr><td colspan="2" align="center"><img src="readme%20screenshot/AI%E9%85%8D%E7%BD%AE%E9%A1%B5%28%E6%94%AF%E6%8C%81%E4%B8%AD%E8%BD%AC.png" alt="AI 配置（支持中转）" width="70%" /></td></tr>
 </table>
 
 ## 从发布到反馈
@@ -130,7 +173,8 @@ npm run dev:full
 ├── src/                    # Vue 前端：管理员、教师、学生页面
 ├── backend/src/            # NestJS API、业务模块与队列任务
 ├── backend/scripts/        # 环境初始化与运维脚本
-├── public/README/           # README 中使用的页面截图
+├── readme screenshot/      # README 中展示的功能截图
+├── public/README/           # README 品牌图标与页面图片资源
 ├── deploy/                 # Nginx、备份与部署配置
 ├── docker-compose.yml      # Compose 部署入口
 └── README.MD
